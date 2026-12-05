@@ -1,0 +1,20 @@
+[project]
+name = "ascii-converter"
+version = "0.1.0"
+description = "High-resolution, vibrant full-color ASCII art PNG generator"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "numpy>=2.5.5",
+    "pillow>=13.0.0",
+]
+
+[project.scripts]
+ascii-converter = "ascii_converter.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["ascii_converter"]
