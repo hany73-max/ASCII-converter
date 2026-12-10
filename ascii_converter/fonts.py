@@ -197,7 +197,6 @@ def build_font_atlas(
     font_spec: str | None = None,
     line_spacing: float = 1.0,
     include_edge_chars: bool = False,
-    target_cell_size: tuple[int, int] | None = None,
 ) -> FontAtlas:
     """Measure true font metrics and build a calibrated ``FontAtlas``."""
     ramp_chars: list[str] = []
@@ -215,28 +214,10 @@ def build_font_atlas(
                 all_chars.append(ch)
 
     probe_chars = [c for c in all_chars if c != " "] or ["M"]
-    effective_size = font_size
-    font, font_name = _load_font(font_spec, effective_size)
-    measured_w, min_top, base_h = _measure_font_metrics(font, probe_chars, effective_size)
-
-    if target_cell_size is not None:
-        target_w, target_h = target_cell_size
-        if target_w < 4 or target_h < 4:
-            raise ValueError(
-                f"target_cell_size dimensions must be >= 4, got {target_cell_size}"
-            )
-        while effective_size > 6 and (measured_w > target_w or base_h > target_h):
-            effective_size -= 1
-            font, font_name = _load_font(font_spec, effective_size)
-            measured_w, min_top, base_h = _measure_font_metrics(
-                font, probe_chars, effective_size
-            )
-        cell_w, cell_h = target_w, target_h
-        y_offset = -min_top + (target_h - base_h) // 2
-    else:
-        cell_w = measured_w
-        cell_h = max(4, int(round(base_h * line_spacing)))
-        y_offset = -min_top + (cell_h - base_h) // 2
+    font, font_name = _load_font(font_spec, font_size)
+    cell_w, min_top, base_h = _measure_font_metrics(font, probe_chars, font_size)
+    cell_h = max(4, int(round(base_h * line_spacing)))
+    y_offset = -min_top + (cell_h - base_h) // 2
 
     replacement_bitmap = _rasterize_glyph(font, "\ufffd", cell_w, cell_h, y_offset)
 
@@ -319,64 +300,13 @@ def build_font_atlas(
     )
 
 
-def build_font_atlas_pyramid(
-    chars: str,
-    font_size: int,
-    levels: int = 3,
-    font_spec: str | None = None,
-    line_spacing: float = 1.0,
-    include_edge_chars: bool = False,
-) -> dict[int, FontAtlas]:
-    """Build a multi-scale ``{scale: FontAtlas}`` pyramid for quadtree rendering."""
-    if levels < 1:
-        raise ValueError(f"levels must be >= 1, got {levels}")
-
-    base_atlas = build_font_atlas(
-        chars=chars,
-        font_size=font_size,
-        font_spec=font_spec,
-        line_spacing=line_spacing,
-        include_edge_chars=include_edge_chars,
-    )
-    pyramid: dict[int, FontAtlas] = {1: base_atlas}
-    for level in range(1, levels):
-        scale = 1 << level
-        pyramid[scale] = build_font_atlas(
-            chars=chars,
-            font_size=font_size * scale,
-            font_spec=font_spec,
-            line_spacing=line_spacing,
-            include_edge_chars=include_edge_chars,
-            target_cell_size=(base_atlas.cell_w * scale, base_atlas.cell_h * scale),
-        )
-    return pyramid
-
-
 def compute_grid_dimensions(
-    img_w: int,
-    img_h: int,
-    columns: int,
-    cell_w: int,
-    cell_h: int,
-    align_multiple: int = 1,
+    img_w: int, img_h: int, columns: int, cell_w: int, cell_h: int
 ) -> tuple[int, int]:
     """Compute ``(cols, rows)`` preserving the image's visual aspect ratio."""
     if img_w <= 0 or img_h <= 0:
         raise ValueError(f"Image dimensions must be positive, got {(img_w, img_h)}")
     if columns <= 0 or cell_w <= 0 or cell_h <= 0:
         raise ValueError("columns, cell_w, and cell_h must be positive")
-    if align_multiple < 1:
-        raise ValueError(f"align_multiple must be >= 1, got {align_multiple}")
-
-    if align_multiple > 1:
-        cols = max(
-            align_multiple, int(round(columns / align_multiple)) * align_multiple
-        )
-        ideal_rows = cols * (img_h / img_w) * (cell_w / cell_h)
-        rows = max(
-            align_multiple, int(round(ideal_rows / align_multiple)) * align_multiple
-        )
-        return cols, rows
-
     rows = max(1, int(round(columns * (img_h / img_w) * (cell_w / cell_h))))
     return columns, rows

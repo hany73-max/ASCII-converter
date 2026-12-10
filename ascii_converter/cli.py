@@ -212,12 +212,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--adaptive",
         nargs="?",
         type=float,
-        const=0.10,
+        const=0.18,
         default=None,
         metavar="THRESHOLD",
         help=(
-            "Enable complexity-driven quadtree adaptive resolution "
-            "(optional complexity threshold in (0, 1], default 0.10 when passed)."
+            "Enable complexity-adaptive resolution smoothing "
+            "(optional complexity threshold in (0, 1], default 0.18 when passed)."
         ),
     )
     parser.add_argument(
@@ -228,9 +228,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--adaptive-levels",
         type=int,
-        choices=(2, 3, 4),
+        choices=(1, 2, 3, 4),
         default=None,
-        help="Number of quadtree scale levels when --adaptive is enabled (2, 3, or 4).",
+        help="Calm-region spatial smoothing strength when --adaptive is enabled (1-4).",
     )
     return parser
 
@@ -312,12 +312,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         rw, rh = res.output_size
         cols, rows = res.grid_size
         scale_info = ""
-        if res.scale_coverage:
-            parts = [
-                f"{s}x:{res.scale_coverage[s] * 100:.0f}%"
-                for s in sorted(res.scale_coverage, reverse=True)
-            ]
-            scale_info = " [" + " ".join(parts) + "]"
+        if res.adaptive_calm_ratio is not None:
+            calm_pct = res.adaptive_calm_ratio * 100.0
+            detail_pct = 100.0 - calm_pct
+            scale_info = f" [detail:{detail_pct:.0f}% calm:{calm_pct:.0f}%]"
         print(
             f"[{idx}/{total}] {res.input_path.name} ({ow}x{oh}) -> "
             f"{res.output_path.as_posix()} ({rw}x{rh}, {cols}x{rows} chars{scale_info}) "

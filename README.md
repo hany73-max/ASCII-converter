@@ -58,26 +58,26 @@ Use `--preset` as a starting point and override any flag on top:
 
 | Preset | Description |
 | --- | --- |
-| `vibrant` *(default)* | High-resolution 6D shape mapping, boosted colors, subtle bloom (`glow=0.25`) |
-| `adaptive` | Complexity-driven quadtree resolution: calm coarse glyphs in flat regions, crisp `1×` detail on edges/textures |
+| `vibrant` *(default)* | High-resolution 6D shape mapping (`340` cols, `10px` font), graphic symbol ramp, boosted colors, subtle bloom (`glow=0.25`) |
+| `adaptive` | Uniform-font complexity-adaptive resolution: smooth calm tonal shading in flat regions, crisp shape detail on subjects |
 | `crt` | Stronger phosphor bloom (`glow=0.55`), scanlines (`0.28`), deeper dark canvas |
-| `crisp` | Zero glow, extra sharpening (`sharpness=1.35`, `edge_boost=1.8`) |
+| `crisp` | Zero glow, extra sharpening (`sharpness=1.30`, `edge_boost=0.80`) |
 | `sketch` | Sobel directional `edge` mode with the `classic` ramp |
 | `blocks` | Unicode block shading (` ·.:░▒▓█`) in `density` mode |
 
 ### Adaptive Resolution (Complexity-Driven)
 
-When flat backgrounds or smooth gradients look too noisy at uniform character density, enable `--preset adaptive` or `--adaptive`:
+When flat backgrounds or smooth gradients look too noisy at uniform character detail, enable `--preset adaptive` or `--adaptive`:
 
 ```powershell
-# Default adaptive mode (2 levels: 2x coarse blocks in flat areas, 1x detail on subjects)
+# Default adaptive mode (uniform 10px font, smooth calm shading in flat areas, sharp detail on subjects)
 uv run ascii-converter images -o output/adaptive --preset adaptive
 
-# Aggressive 3-level quadtree (4x, 2x, 1x) with higher merge threshold
-uv run ascii-converter images/image1.jpg -o output/toji_quad.png --adaptive 0.14 --adaptive-levels 3
+# Stronger smoothing in flat regions with higher complexity threshold
+uv run ascii-converter images/image1.jpg -o output/toji_calm.png --adaptive 0.24 --adaptive-levels 3
 ```
 
-Low-complexity regions (low luminance variance, flat color, weak Sobel edges) are merged into larger native-scale glyphs, while high-detail areas (hair, faces, text, outlines) remain at `1×` resolution.
+Low-complexity regions (low luminance variance, flat color, weak Sobel edges) are smoothly filtered and mapped to calm tonal characters (` .:-=+*#%@`), while high-detail areas (architecture, hair, faces, text, outlines) keep full `1×` shape resolution—with uniform typography across the entire image.
 
 ### Examples
 
@@ -104,19 +104,19 @@ uv run ascii-converter path/to/photos -o output/batch --recursive --font consola
 | `input` | *(required)* | Input image file or directory of images |
 | `-o, --output` | `output` | Output `.png` path (single image) or output directory |
 | `--preset` | `vibrant` | Base preset: `vibrant`, `adaptive`, `crt`, `crisp`, `sketch`, `blocks` |
-| `-c, --columns` | `240` | Character columns across output width |
-| `-s, --font-size` | `15` | Monospace glyph font size in pixels |
+| `-c, --columns` | `340` | Character columns across output width |
+| `-s, --font-size` | `10` | Monospace glyph font size in pixels |
 | `--font` | auto | Path, filename, or stem of a `.ttf`/`.otf`/`.ttc` font |
 | `--line-spacing` | `1.0` | Vertical cell height multiplier |
 | `-m, --mode` | `shape` | Mapping mode: `shape`, `edge`, or `density` |
-| `-r, --ramp` | `detailed` | Ramp preset (`detailed`, `classic`, `standard`, `minimal`, `blocks`, `matrix`) or custom string |
-| `--contrast` | `1.15` | Luminance contrast multiplier |
+| `-r, --ramp` | `detailed` | Ramp preset (`detailed`, `alphanumeric`, `classic`, `standard`, `minimal`, `blocks`, `matrix`) or custom string |
+| `--contrast` | `1.06` | Luminance contrast multiplier |
 | `--saturation` | `1.30` | Vibrance-aware saturation multiplier |
-| `--gamma` | `0.80` | Luminance gamma (`< 1` lifts shadows/midtones) |
+| `--gamma` | `0.74` | Luminance gamma (`< 1` lifts shadows/midtones) |
 | `--brightness` | `1.0` | Overall brightness multiplier |
 | `--sharpness` | `1.0` | Pre-mapping unsharp mask strength |
 | `--color-boost` | `0.65` | Foreground HSV value lift (`0..1`) to prevent shadow crushing |
-| `--edge-boost` | `0.90` | Sub-cell directional contrast sharpening in `shape` mode |
+| `--edge-boost` | `0.50` | Sub-cell directional contrast sharpening in `shape` mode |
 | `--edge-threshold` | `0.30` | Normalized Sobel gradient threshold (`0..1`) in `edge` mode |
 | `--black-point` | `0.025` | Luminance cutoff (`0..0.5`) rendered as blank space |
 | `--no-auto-contrast` | off | Disable percentile luminance stretching |
@@ -129,9 +129,9 @@ uv run ascii-converter path/to/photos -o output/batch --recursive --font consola
 | `--invert` | off | Invert luminance mapping |
 | `--save-txt` | off | Save a `.txt` file alongside each PNG |
 | `--recursive` | off | Recurse into subdirectories for folder inputs |
-| `--adaptive [THRESHOLD]` | off (`0.10`) | Enable quadtree adaptive resolution (`0 < THRESHOLD <= 1`) |
+| `--adaptive [THRESHOLD]` | off (`0.18`) | Enable uniform-font complexity-adaptive smoothing (`0 < THRESHOLD <= 1`) |
 | `--no-adaptive` | off | Disable adaptive resolution (overrides `--preset adaptive`) |
-| `--adaptive-levels` | `2` | Quadtree scale levels when adaptive is enabled (`2`, `3`, or `4`) |
+| `--adaptive-levels` | `2` | Calm-region spatial smoothing strength when adaptive is enabled (`1`–`4`) |
 
 ---
 
@@ -142,8 +142,8 @@ from pathlib import Path
 from ascii_converter import RenderConfig, convert_image_file
 
 config = RenderConfig(
-    columns=240,
-    font_size=15,
+    columns=340,
+    font_size=10,
     mode="shape",
     saturation=1.35,
     glow=0.35,
@@ -166,11 +166,11 @@ ASCII-converter/
 │   ├── __init__.py       # Public package exports
 │   ├── __main__.py       # `python -m ascii_converter` entry point
 │   ├── config.py         # RenderConfig, color/ramp parsing, style presets
-│   ├── fonts.py          # Monospace font discovery, metrics & multi-scale glyph atlases
+│   ├── fonts.py          # Monospace font discovery, metrics & glyph atlas
 │   ├── preprocessing.py  # EXIF handling, tone-mapping, HSV color-pop
 │   ├── mapping.py        # Density, Sobel edge, and 6D shape-matching mappers
-│   ├── adaptive.py       # Complexity-driven quadtree multi-scale mapper
-│   ├── renderer.py       # Vectorized single- & multi-scale PNG compositor, glow, scanlines
+│   ├── adaptive.py       # Uniform-font complexity-adaptive spatial smoothing & mapping
+│   ├── renderer.py       # Vectorized PNG compositor, CRT bloom, scanlines
 │   ├── pipeline.py       # Single-file & batch folder conversion orchestration
 │   └── cli.py            # Argument parser and CLI runner
 ├── tests/                # Unit tests (stdlib unittest)

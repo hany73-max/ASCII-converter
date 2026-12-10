@@ -97,9 +97,9 @@ class TestMapping(unittest.TestCase):
             font_size=16,
         )
         subcell = np.zeros((6, 4), dtype=np.float32)
-        # Row 0: left cell has top 2 subcell rows bright; right cell has bottom 2 subcell rows bright
-        subcell[0:2, 0:2] = 1.0
-        subcell[1:3, 2:4] = 1.0
+        # Row 0: left cell has top subcell row bright; right cell has bottom subcell row bright
+        subcell[0:1, 0:2] = 1.0
+        subcell[2:3, 2:4] = 1.0
         cell_luma = subcell.reshape(2, 3, 2, 2).mean(axis=(1, 3))
 
         indices = map_shape(

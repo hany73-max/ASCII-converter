@@ -29,6 +29,29 @@ def map_density(
     return _apply_black_point(indices, cell_luma, atlas, black_point)
 
 
+def map_density_subset(
+    cell_luma: np.ndarray,
+    atlas: FontAtlas,
+    allowed_chars: str,
+    black_point: float = 0.025,
+) -> np.ndarray:
+    """Map cell luminance using only a calm subset of characters in ``atlas``."""
+    allowed = set(allowed_chars)
+    subset_order = np.array(
+        [int(idx) for idx in atlas.ramp_sorted_order if atlas.chars[int(idx)] in allowed],
+        dtype=np.int32,
+    )
+    if subset_order.size < 3:
+        return map_density(cell_luma, atlas, black_point=black_point)
+
+    subset_densities = atlas.densities[subset_order]
+    midpoints = (0.5 * (subset_densities[:-1] + subset_densities[1:])).astype(np.float32)
+    pos = np.searchsorted(midpoints, cell_luma, side="left")
+    pos = np.clip(pos, 0, len(subset_order) - 1)
+    indices = subset_order[pos]
+    return _apply_black_point(indices, cell_luma, atlas, black_point)
+
+
 def _resize_float_box(arr: np.ndarray, cols: int, rows: int) -> np.ndarray:
     img = Image.fromarray(arr.astype(np.float32, copy=False), mode="F")
     resized = img.resize((cols, rows), Image.Resampling.BOX)
@@ -142,14 +165,15 @@ def map_shape(
                 for dx in range(3)
             ]
         )
-        exponent = 1.0 + 0.85 * edge_boost
-        sharpened = (
+        exponent = 1.0 + 0.75 * edge_boost
+        boosted = (
             np.power(
                 np.clip(subcell_luma / np.maximum(local_max, 1e-5), 0.0, 1.0),
                 exponent,
             )
             * local_max
         )
+        sharpened = (0.60 * boosted + 0.40 * subcell_luma).astype(np.float32)
     else:
         sharpened = subcell_luma
 

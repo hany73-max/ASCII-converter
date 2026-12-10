@@ -9,7 +9,8 @@ RGBColor = tuple[int, int, int]
 MappingMode = Literal["shape", "edge", "density"]
 
 RAMP_PRESETS: dict[str, str] = {
-    "detailed": "".join(chr(i) for i in range(32, 127)),
+    "detailed": " .'`^\",:;-~_=+!*<>()/\\|[]{}&%#@",
+    "alphanumeric": "".join(chr(i) for i in range(32, 127)),
     "classic": " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
     "standard": " .:-=+*#%@",
     "minimal": " .:+*#@",
@@ -101,20 +102,20 @@ def resolve_ramp_chars(ramp: str) -> str:
 class RenderConfig:
     """Configuration controlling preprocessing, ASCII mapping, and PNG rendering."""
 
-    columns: int = 240
-    font_size: int = 15
+    columns: int = 340
+    font_size: int = 10
     font_path: str | None = None
     line_spacing: float = 1.0
     mode: MappingMode = "shape"
     ramp: str = "detailed"
-    contrast: float = 1.15
+    contrast: float = 1.06
     saturation: float = 1.30
-    gamma: float = 0.80
+    gamma: float = 0.74
     brightness: float = 1.0
     sharpness: float = 1.0
     auto_contrast: bool = True
     color_boost: float = 0.65
-    edge_boost: float = 0.90
+    edge_boost: float = 0.50
     edge_threshold: float = 0.30
     black_point: float = 0.025
     glow: float = 0.25
@@ -125,7 +126,7 @@ class RenderConfig:
     invert: bool = False
     save_txt: bool = False
     adaptive: bool = False
-    adaptive_threshold: float = 0.10
+    adaptive_threshold: float = 0.18
     adaptive_levels: int = 2
 
     def __post_init__(self) -> None:
@@ -174,9 +175,9 @@ class RenderConfig:
             raise ValueError(
                 f"adaptive_threshold must be in (0, 1], got {self.adaptive_threshold}"
             )
-        if self.adaptive_levels not in (2, 3, 4):
+        if self.adaptive_levels not in (1, 2, 3, 4):
             raise ValueError(
-                f"adaptive_levels must be 2, 3, or 4, got {self.adaptive_levels}"
+                f"adaptive_levels must be 1, 2, 3, or 4, got {self.adaptive_levels}"
             )
 
 
@@ -184,7 +185,7 @@ STYLE_PRESETS: dict[str, RenderConfig] = {
     "vibrant": RenderConfig(),
     "adaptive": RenderConfig(
         adaptive=True,
-        adaptive_threshold=0.10,
+        adaptive_threshold=0.18,
         adaptive_levels=2,
     ),
     "crt": RenderConfig(
@@ -196,9 +197,9 @@ STYLE_PRESETS: dict[str, RenderConfig] = {
     ),
     "crisp": RenderConfig(
         glow=0.0,
-        sharpness=1.35,
-        edge_boost=1.8,
-        contrast=1.20,
+        sharpness=1.30,
+        edge_boost=0.80,
+        contrast=1.12,
         color_boost=0.60,
     ),
     "sketch": RenderConfig(

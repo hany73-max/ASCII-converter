@@ -105,10 +105,10 @@ def _tonemap_luma(
     if config.auto_contrast and auto_bounds is not None:
         low, high = auto_bounds
         y = np.clip((y - low) / (high - low), 0.0, 1.0)
-    if config.contrast != 1.0:
-        y = np.clip((y - 0.5) * config.contrast + 0.5, 0.0, 1.0)
     if config.gamma != 1.0:
         y = np.power(np.clip(y, 0.0, 1.0), config.gamma)
+    if config.contrast != 1.0:
+        y = np.clip((y - 0.5) * config.contrast + 0.5, 0.0, 1.0)
     if config.brightness != 1.0:
         y = np.clip(y * config.brightness, 0.0, 1.0)
     if config.invert:
