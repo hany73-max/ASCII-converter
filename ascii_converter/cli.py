@@ -208,6 +208,30 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Recursively process subdirectories when input is a folder.",
     )
+    parser.add_argument(
+        "--adaptive",
+        nargs="?",
+        type=float,
+        const=0.10,
+        default=None,
+        metavar="THRESHOLD",
+        help=(
+            "Enable complexity-driven quadtree adaptive resolution "
+            "(optional complexity threshold in (0, 1], default 0.10 when passed)."
+        ),
+    )
+    parser.add_argument(
+        "--no-adaptive",
+        action="store_true",
+        help="Disable adaptive resolution (overrides --preset adaptive).",
+    )
+    parser.add_argument(
+        "--adaptive-levels",
+        type=int,
+        choices=(2, 3, 4),
+        default=None,
+        help="Number of quadtree scale levels when --adaptive is enabled (2, 3, or 4).",
+    )
     return parser
 
 
@@ -253,6 +277,13 @@ def _config_from_args(args: argparse.Namespace) -> RenderConfig:
         overrides["invert"] = True
     if args.save_txt:
         overrides["save_txt"] = True
+    if args.no_adaptive:
+        overrides["adaptive"] = False
+    elif args.adaptive is not None:
+        overrides["adaptive"] = True
+        overrides["adaptive_threshold"] = args.adaptive
+    if args.adaptive_levels is not None:
+        overrides["adaptive_levels"] = args.adaptive_levels
 
     return replace(base, **overrides)
 
@@ -280,9 +311,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         ow, oh = res.original_size
         rw, rh = res.output_size
         cols, rows = res.grid_size
+        scale_info = ""
+        if res.scale_coverage:
+            parts = [
+                f"{s}x:{res.scale_coverage[s] * 100:.0f}%"
+                for s in sorted(res.scale_coverage, reverse=True)
+            ]
+            scale_info = " [" + " ".join(parts) + "]"
         print(
             f"[{idx}/{total}] {res.input_path.name} ({ow}x{oh}) -> "
-            f"{res.output_path.as_posix()} ({rw}x{rh}, {cols}x{rows} chars) "
+            f"{res.output_path.as_posix()} ({rw}x{rh}, {cols}x{rows} chars{scale_info}) "
             f"in {res.elapsed_ms:.0f}ms"
         )
     print(f"Done: converted {total} image(s) in {total_ms / 1000.0:.2f}s.")

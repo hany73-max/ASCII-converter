@@ -124,6 +124,9 @@ class RenderConfig:
     padding: int = 0
     invert: bool = False
     save_txt: bool = False
+    adaptive: bool = False
+    adaptive_threshold: float = 0.10
+    adaptive_levels: int = 2
 
     def __post_init__(self) -> None:
         if self.columns < 8:
@@ -167,10 +170,23 @@ class RenderConfig:
             raise ValueError(f"bg_tint must be in 0..0.5, got {self.bg_tint}")
         if self.padding < 0:
             raise ValueError(f"padding must be >= 0, got {self.padding}")
+        if not 0.0 < self.adaptive_threshold <= 1.0:
+            raise ValueError(
+                f"adaptive_threshold must be in (0, 1], got {self.adaptive_threshold}"
+            )
+        if self.adaptive_levels not in (2, 3, 4):
+            raise ValueError(
+                f"adaptive_levels must be 2, 3, or 4, got {self.adaptive_levels}"
+            )
 
 
 STYLE_PRESETS: dict[str, RenderConfig] = {
     "vibrant": RenderConfig(),
+    "adaptive": RenderConfig(
+        adaptive=True,
+        adaptive_threshold=0.10,
+        adaptive_levels=2,
+    ),
     "crt": RenderConfig(
         glow=0.55,
         scanlines=0.28,

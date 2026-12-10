@@ -6,11 +6,17 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from .adaptive import adaptive_map_to_text, build_adaptive_map
 from .config import RenderConfig, resolve_ramp_chars
-from .fonts import FontAtlas, build_font_atlas, compute_grid_dimensions
+from .fonts import (
+    FontAtlas,
+    build_font_atlas,
+    build_font_atlas_pyramid,
+    compute_grid_dimensions,
+)
 from .mapping import indices_to_text, map_image_to_ascii
 from .preprocessing import load_image_rgb, prepare_image
-from .renderer import render_ascii_png
+from .renderer import render_adaptive_png, render_ascii_png
 
 SUPPORTED_EXTENSIONS: frozenset[str] = frozenset(
     {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif", ".gif"}
@@ -28,6 +34,7 @@ class ConversionResult:
     grid_size: tuple[int, int]
     output_size: tuple[int, int]
     elapsed_ms: float
+    scale_coverage: dict[int, float] | None = None
 
 
 def build_atlas_for_config(config: RenderConfig) -> FontAtlas:
@@ -42,31 +49,73 @@ def build_atlas_for_config(config: RenderConfig) -> FontAtlas:
     )
 
 
+def build_atlases_for_config(config: RenderConfig) -> dict[int, FontAtlas]:
+    """Construct a calibrated multi-scale ``FontAtlas`` pyramid for ``config``."""
+    chars = resolve_ramp_chars(config.ramp)
+    return build_font_atlas_pyramid(
+        chars=chars,
+        font_size=config.font_size,
+        levels=config.adaptive_levels,
+        font_spec=config.font_path,
+        line_spacing=config.line_spacing,
+        include_edge_chars=(config.mode == "edge"),
+    )
+
+
 def convert_image_file(
     input_path: Path,
     output_path: Path,
     config: RenderConfig,
     atlas: FontAtlas | None = None,
+    atlases: dict[int, FontAtlas] | None = None,
 ) -> ConversionResult:
     """Convert a single image file into a full-color ASCII PNG (and optional TXT)."""
     t0 = time.perf_counter()
-    active_atlas = atlas if atlas is not None else build_atlas_for_config(config)
-
     img = load_image_rgb(input_path, bg_color=config.bg_color)
-    cols, rows = compute_grid_dimensions(
-        img.width, img.height, config.columns, active_atlas.cell_w, active_atlas.cell_h
-    )
-    prepared = prepare_image(img, cols, rows, config)
-    indices = map_image_to_ascii(prepared, active_atlas, config)
-    rendered = render_ascii_png(indices, prepared.fg_colors, active_atlas, config)
+
+    scale_coverage: dict[int, float] | None = None
+    if config.adaptive:
+        active_atlases = (
+            atlases if atlases is not None else build_atlases_for_config(config)
+        )
+        base_atlas = active_atlases[1]
+        align_multiple = 1 << (config.adaptive_levels - 1)
+        cols, rows = compute_grid_dimensions(
+            img.width,
+            img.height,
+            config.columns,
+            base_atlas.cell_w,
+            base_atlas.cell_h,
+            align_multiple=align_multiple,
+        )
+        prepared = prepare_image(img, cols, rows, config)
+        adaptive_map = build_adaptive_map(prepared, active_atlases, config)
+        rendered = render_adaptive_png(adaptive_map, active_atlases, config)
+        scale_coverage = adaptive_map.coverage_by_scale
+        text_content = (
+            adaptive_map_to_text(adaptive_map, active_atlases)
+            if config.save_txt
+            else None
+        )
+    else:
+        active_atlas = atlas if atlas is not None else build_atlas_for_config(config)
+        cols, rows = compute_grid_dimensions(
+            img.width, img.height, config.columns, active_atlas.cell_w, active_atlas.cell_h
+        )
+        prepared = prepare_image(img, cols, rows, config)
+        indices = map_image_to_ascii(prepared, active_atlas, config)
+        rendered = render_ascii_png(indices, prepared.fg_colors, active_atlas, config)
+        text_content = (
+            indices_to_text(indices, active_atlas) if config.save_txt else None
+        )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     rendered.save(output_path, format="PNG", compress_level=6)
 
     txt_path: Path | None = None
-    if config.save_txt:
+    if text_content is not None:
         txt_path = output_path.with_suffix(".txt")
-        txt_path.write_text(indices_to_text(indices, active_atlas), encoding="utf-8")
+        txt_path.write_text(text_content, encoding="utf-8")
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return ConversionResult(
@@ -77,6 +126,7 @@ def convert_image_file(
         grid_size=prepared.grid_size,
         output_size=rendered.size,
         elapsed_ms=elapsed_ms,
+        scale_coverage=scale_coverage,
     )
 
 
@@ -100,7 +150,8 @@ def convert_path(
     if not input_path.exists():
         raise FileNotFoundError(f"Input path does not exist: {input_path}")
 
-    atlas = build_atlas_for_config(config)
+    atlases = build_atlases_for_config(config) if config.adaptive else None
+    atlas = None if config.adaptive else build_atlas_for_config(config)
 
     if input_path.is_file():
         if input_path.suffix.lower() not in SUPPORTED_EXTENSIONS:
@@ -111,7 +162,11 @@ def convert_path(
             out_file = output
         else:
             out_file = output / f"{input_path.stem}.png"
-        return [convert_image_file(input_path, out_file, config, atlas=atlas)]
+        return [
+            convert_image_file(
+                input_path, out_file, config, atlas=atlas, atlases=atlases
+            )
+        ]
 
     if input_path.is_dir():
         if output.suffix.lower() == ".png":
@@ -133,7 +188,11 @@ def convert_path(
                 ext_tag = img_path.suffix.lstrip(".").lower()
                 out_file = out_file.with_name(f"{img_path.stem}_{ext_tag}.png")
             used_outputs.add(out_file)
-            results.append(convert_image_file(img_path, out_file, config, atlas=atlas))
+            results.append(
+                convert_image_file(
+                    img_path, out_file, config, atlas=atlas, atlases=atlases
+                )
+            )
         return results
 
     raise FileNotFoundError(f"Input path is neither a file nor directory: {input_path}")

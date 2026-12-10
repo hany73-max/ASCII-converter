@@ -59,10 +59,25 @@ Use `--preset` as a starting point and override any flag on top:
 | Preset | Description |
 | --- | --- |
 | `vibrant` *(default)* | High-resolution 6D shape mapping, boosted colors, subtle bloom (`glow=0.25`) |
+| `adaptive` | Complexity-driven quadtree resolution: calm coarse glyphs in flat regions, crisp `1×` detail on edges/textures |
 | `crt` | Stronger phosphor bloom (`glow=0.55`), scanlines (`0.28`), deeper dark canvas |
 | `crisp` | Zero glow, extra sharpening (`sharpness=1.35`, `edge_boost=1.8`) |
 | `sketch` | Sobel directional `edge` mode with the `classic` ramp |
 | `blocks` | Unicode block shading (` ·.:░▒▓█`) in `density` mode |
+
+### Adaptive Resolution (Complexity-Driven)
+
+When flat backgrounds or smooth gradients look too noisy at uniform character density, enable `--preset adaptive` or `--adaptive`:
+
+```powershell
+# Default adaptive mode (2 levels: 2x coarse blocks in flat areas, 1x detail on subjects)
+uv run ascii-converter images -o output/adaptive --preset adaptive
+
+# Aggressive 3-level quadtree (4x, 2x, 1x) with higher merge threshold
+uv run ascii-converter images/image1.jpg -o output/toji_quad.png --adaptive 0.14 --adaptive-levels 3
+```
+
+Low-complexity regions (low luminance variance, flat color, weak Sobel edges) are merged into larger native-scale glyphs, while high-detail areas (hair, faces, text, outlines) remain at `1×` resolution.
 
 ### Examples
 
@@ -88,7 +103,7 @@ uv run ascii-converter path/to/photos -o output/batch --recursive --font consola
 | --- | --- | --- |
 | `input` | *(required)* | Input image file or directory of images |
 | `-o, --output` | `output` | Output `.png` path (single image) or output directory |
-| `--preset` | `vibrant` | Base preset: `vibrant`, `crt`, `crisp`, `sketch`, `blocks` |
+| `--preset` | `vibrant` | Base preset: `vibrant`, `adaptive`, `crt`, `crisp`, `sketch`, `blocks` |
 | `-c, --columns` | `240` | Character columns across output width |
 | `-s, --font-size` | `15` | Monospace glyph font size in pixels |
 | `--font` | auto | Path, filename, or stem of a `.ttf`/`.otf`/`.ttc` font |
@@ -114,6 +129,9 @@ uv run ascii-converter path/to/photos -o output/batch --recursive --font consola
 | `--invert` | off | Invert luminance mapping |
 | `--save-txt` | off | Save a `.txt` file alongside each PNG |
 | `--recursive` | off | Recurse into subdirectories for folder inputs |
+| `--adaptive [THRESHOLD]` | off (`0.10`) | Enable quadtree adaptive resolution (`0 < THRESHOLD <= 1`) |
+| `--no-adaptive` | off | Disable adaptive resolution (overrides `--preset adaptive`) |
+| `--adaptive-levels` | `2` | Quadtree scale levels when adaptive is enabled (`2`, `3`, or `4`) |
 
 ---
 
@@ -148,10 +166,11 @@ ASCII-converter/
 │   ├── __init__.py       # Public package exports
 │   ├── __main__.py       # `python -m ascii_converter` entry point
 │   ├── config.py         # RenderConfig, color/ramp parsing, style presets
-│   ├── fonts.py          # Monospace font discovery, metrics & glyph atlas
+│   ├── fonts.py          # Monospace font discovery, metrics & multi-scale glyph atlases
 │   ├── preprocessing.py  # EXIF handling, tone-mapping, HSV color-pop
 │   ├── mapping.py        # Density, Sobel edge, and 6D shape-matching mappers
-│   ├── renderer.py       # Vectorized PNG compositor, CRT bloom, scanlines
+│   ├── adaptive.py       # Complexity-driven quadtree multi-scale mapper
+│   ├── renderer.py       # Vectorized single- & multi-scale PNG compositor, glow, scanlines
 │   ├── pipeline.py       # Single-file & batch folder conversion orchestration
 │   └── cli.py            # Argument parser and CLI runner
 ├── tests/                # Unit tests (stdlib unittest)
